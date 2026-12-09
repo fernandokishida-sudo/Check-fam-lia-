@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+ <!DOCTYPE html>
 
 <html lang="pt-BR">
 
@@ -60,9 +60,19 @@ button {
 
 }
 
-button:disabled { opacity: .5; }
+button:disabled {
 
-input[type="text"] { max-width: 200px; }
+  opacity: .5;
+
+  cursor: not-allowed;
+
+}
+
+input[type="text"] {
+
+  max-width: 200px;
+
+}
 
 input[type="checkbox"] {
 
@@ -116,7 +126,11 @@ th {
 
 }
 
-th:first-child, td:first-child { text-align: left; }
+th:first-child, td:first-child {
+
+  text-align: left;
+
+}
 
 section {
 
@@ -142,11 +156,61 @@ section {
 
 }
 
-.row { margin-bottom: 8px; }
+#loginArea {
+
+  text-align: center;
+
+  padding: 30px 15px;
+
+  background: white;
+
+  border-radius: 10px;
+
+  margin-top: 20px;
+
+}
+
+#userBar {
+
+  display: flex;
+
+  gap: 10px;
+
+  align-items: center;
+
+  flex-wrap: wrap;
+
+  margin-bottom: 15px;
+
+}
+
+#logout {
+
+  background: #777;
+
+}
+
+.row {
+
+  margin-bottom: 8px;
+
+}
+
+.hidden {
+
+  display: none !important;
+
+}
 
 @media(max-width:480px) {
 
-  th, td { padding: 8px 3px; font-size: 13px; }
+  th, td {
+
+    padding: 8px 3px;
+
+    font-size: 13px;
+
+  }
 
 }
 
@@ -158,71 +222,103 @@ section {
 
 <h1>✅ Checklist Família</h1>
 
-<p id="status" role="status">Conectando...</p>
+<p id="status" role="status" aria-live="polite">
 
-<header>
-
-  <button id="prev">◀</button>
-
-  <input type="date" id="date">
-
-  <button id="next">▶</button>
-
-  <button id="today">Hoje</button>
-
-</header>
-
-<div id="grid"></div>
-
-<section>
-
-<h2>Participantes</h2>
-
-<div id="names" class="row"></div>
-
-<h2>Atividades</h2>
-
-<div class="row">
-
-  <input id="newTask" type="text" placeholder="Nova atividade">
-
-  <button id="add">Adicionar</button>
-
-</div>
-
-<div id="settings"></div>
-
-</section>
-
-<section>
-
-<h2>Backup</h2>
-
-<button id="export">Exportar histórico</button>
-
-<p>
-
-  Importar histórico:
-
-  <input id="import" type="file" accept=".json,application/json">
+  Verificando acesso...
 
 </p>
 
-</section>
+<div id="loginArea" class="hidden">
+
+  <h2>🔐 Acesso familiar</h2>
+
+  <p>Entre com sua conta Google para acessar as atividades.</p>
+
+  <button id="login">Entrar com Google</button>
+
+</div>
+
+<div id="appArea" class="hidden">
+
+  <div id="userBar">
+
+    <span id="userName"></span>
+
+    <button id="logout">Sair</button>
+
+  </div>
+
+  <header>
+
+    <button id="prev">◀</button>
+
+    <input type="date" id="date" aria-label="Selecionar data">
+
+    <button id="next">▶</button>
+
+    <button id="today">Hoje</button>
+
+  </header>
+
+  <div id="grid"></div>
+
+  <section>
+
+    <h2>Participantes</h2>
+
+    <div id="names" class="row"></div>
+
+    <h2>Atividades</h2>
+
+    <div class="row">
+
+      <input id="newTask" type="text" placeholder="Nova atividade">
+
+      <button id="add">Adicionar</button>
+
+    </div>
+
+    <div id="settings"></div>
+
+  </section>
+
+  <section>
+
+    <h2>Backup</h2>
+
+    <button id="export">Exportar histórico</button>
+
+    <p>
+
+      Importar histórico:
+
+      <input id="import" type="file" accept=".json,application/json">
+
+    </p>
+
+  </section>
+
+</div>
 
 <script type="module">
 
-import { initializeApp } from
+import {
 
-"https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+  initializeApp
+
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 
 import {
 
   getAuth,
 
-  signInAnonymously,
+  GoogleAuthProvider,
 
-  onAuthStateChanged
+  signInWithPopup,
+
+  onAuthStateChanged,
+
+  signOut
 
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
@@ -238,7 +334,7 @@ import {
 
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
-// FIREBASE
+// CONFIGURACAO DO FIREBASE
 
 const firebaseConfig = {
 
@@ -262,7 +358,17 @@ const auth = getAuth(app);
 
 const db = getFirestore(app);
 
+const provider = new GoogleAuthProvider();
+
+provider.setCustomParameters({
+
+  prompt: "select_account"
+
+});
+
 const ref = doc(db, "familias", "checklist-principal");
+
+// DADOS INICIAIS
 
 const DEFAULT = {
 
@@ -296,6 +402,8 @@ let ready = false;
 
 let busy = false;
 
+let unsubscribe = null;
+
 function status(message) {
 
   $("status").textContent = message;
@@ -320,6 +428,165 @@ function today() {
 
 $("date").value = today();
 
+// LOGIN GOOGLE
+
+$("login").onclick = async () => {
+
+  $("login").disabled = true;
+
+  status("Entrando com Google...");
+
+  try {
+
+    await signInWithPopup(auth, provider);
+
+  } catch (error) {
+
+    status("Erro no login: " + error.message);
+
+  } finally {
+
+    $("login").disabled = false;
+
+  }
+
+};
+
+// SAIR
+
+$("logout").onclick = async () => {
+
+  try {
+
+    await signOut(auth);
+
+  } catch (error) {
+
+    status("Erro ao sair: " + error.message);
+
+  }
+
+};
+
+// CONTROLE DA AUTENTICACAO
+
+onAuthStateChanged(auth, user => {
+
+  if (unsubscribe) {
+
+    unsubscribe();
+
+    unsubscribe = null;
+
+  }
+
+  ready = false;
+
+  if (!user) {
+
+    $("loginArea").classList.remove("hidden");
+
+    $("appArea").classList.add("hidden");
+
+    $("userName").textContent = "";
+
+    status("Faça login com Google.");
+
+    return;
+
+  }
+
+  // Impede o uso da interface por uma sessão anônima antiga.
+
+  if (user.isAnonymous) {
+
+    status("Sessão antiga detectada. Entre com Google.");
+
+    signOut(auth).catch(error => {
+
+      status("Erro ao encerrar sessão: " + error.message);
+
+    });
+
+    return;
+
+  }
+
+  $("loginArea").classList.add("hidden");
+
+  $("appArea").classList.remove("hidden");
+
+  $("userName").textContent =
+
+    "Conectado: " + (user.email || user.displayName || "Google");
+
+  status("Carregando atividades...");
+
+  unsubscribe = onSnapshot(ref, async snapshot => {
+
+    if (!snapshot.exists()) {
+
+      try {
+
+        await runTransaction(db, async transaction => {
+
+          const existing = await transaction.get(ref);
+
+          if (!existing.exists()) {
+
+            transaction.set(ref, DEFAULT);
+
+          }
+
+        });
+
+      } catch (error) {
+
+        status("Erro ao inicializar: " + error.message);
+
+Ocultar texto das mensagens anteriores
+      }
+
+      return;
+
+    }
+
+    const data = snapshot.data();
+
+    state = {
+
+      names: data.names || DEFAULT.names,
+
+      tasks: data.tasks || DEFAULT.tasks,
+
+      records: data.records || {}
+
+    };
+
+    ready = true;
+
+    status("Conectado e sincronizado");
+
+    render();
+
+  }, error => {
+
+    ready = false;
+
+    status("Erro no Firestore: " + error.message);
+
+    render();
+
+  });
+
+}, error => {
+
+  status("Erro de autenticação: " + error.message);
+
+});
+
+// NAVEGACAO ENTRE DATAS
+
 function changeDay(n) {
 
   const [y,m,d] = $("date").value.split("-").map(Number);
@@ -340,6 +607,8 @@ function changeDay(n) {
 
 }
 
+// SALVAMENTO SEGURO POR TRANSACAO
+
 async function saveChange(change) {
 
   if (!ready || busy) return;
@@ -347,6 +616,8 @@ async function saveChange(change) {
   busy = true;
 
   status("Salvando...");
+
+  render();
 
   try {
 
@@ -374,6 +645,7 @@ async function saveChange(change) {
 
     status("Erro ao salvar: " + error.message);
 
+Ocultar texto das mensagens anteriores
   } finally {
 
     busy = false;
@@ -383,6 +655,8 @@ async function saveChange(change) {
   }
 
 }
+
+// DESENHAR CHECKLIST
 
 function render() {
 
@@ -470,6 +744,8 @@ function render() {
 
   $("grid").replaceChildren(table);
 
+  // PARTICIPANTES
+
   const names = $("names");
 
   names.replaceChildren();
@@ -483,6 +759,8 @@ function render() {
     input.value = name;
 
     input.disabled = !ready || busy;
+
+    input.setAttribute("aria-label", "Participante " + (i+1));
 
     input.onchange = () => {
 
@@ -504,6 +782,8 @@ function render() {
 
   });
 
+  // CADASTRO DE ATIVIDADES
+
   const settings = $("settings");
 
   settings.replaceChildren();
@@ -522,6 +802,8 @@ function render() {
 
     input.disabled = !ready || busy;
 
+    input.setAttribute("aria-label", "Editar atividade");
+
     input.onchange = () => {
 
       const value = input.value.trim() || task.name;
@@ -530,7 +812,11 @@ function render() {
 
         tasks: current.tasks.map(t =>
 
-          t.id === task.id ? {...t,name:value} : t
+          t.id === task.id
+
+            ? {...t, name:value}
+
+            : t
 
         )
 
@@ -564,6 +850,8 @@ function render() {
 
 }
 
+// BOTOES DE DATA
+
 $("prev").onclick = () => changeDay(-1);
 
 $("next").onclick = () => changeDay(1);
@@ -574,15 +862,18 @@ $("today").onclick = () => {
 
   render();
 
+Ocultar texto das mensagens anteriores
 };
 
 $("date").onchange = render;
+
+// ADICIONAR ATIVIDADE
 
 $("add").onclick = () => {
 
   const name = $("newTask").value.trim();
 
-  if (!name) return;
+  if (!name || !ready || busy) return;
 
   const task = {
 
@@ -601,6 +892,8 @@ $("add").onclick = () => {
   $("newTask").value = "";
 
 };
+
+// EXPORTAR BACKUP
 
 $("export").onclick = () => {
 
@@ -626,6 +919,8 @@ $("export").onclick = () => {
 
 };
 
+// IMPORTAR BACKUP
+
 $("import").onchange = async event => {
 
   const file = event.target.files[0];
@@ -646,7 +941,9 @@ $("import").onchange = async event => {
 
       !imported.records ||
 
-      typeof imported.records !== "object"
+      typeof imported.records !== "object" ||
+
+      Array.isArray(imported.records)
 
     ) {
 
@@ -663,6 +960,20 @@ $("import").onchange = async event => {
         : task
 
     );
+
+    if (!tasks.every(task =>
+
+      task &&
+
+      typeof task.id === "string" &&
+
+      typeof task.name === "string"
+
+    )) {
+
+      throw new Error("Atividades inválidas");
+
+    }
 
     const records = {};
 
@@ -713,72 +1024,6 @@ $("import").onchange = async event => {
   event.target.value = "";
 
 };
-
-onAuthStateChanged(auth, user => {
-
-  if (!user) return;
-
-  onSnapshot(ref, async snapshot => {
-
-    if (!snapshot.exists()) {
-
-      try {
-
-        await runTransaction(db, async transaction => {
-
-          const existing = await transaction.get(ref);
-
-          if (!existing.exists()) {
-
-            transaction.set(ref, DEFAULT);
-
-          }
-
-        });
-
-      } catch (error) {
-
-        status("Erro ao inicializar: " + error.message);
-
-      }
-
-      return;
-
-    }
-
-    const data = snapshot.data();
-
-    state = {
-
-      names:data.names || DEFAULT.names,
-
-      tasks:data.tasks || DEFAULT.tasks,
-
-      records:data.records || {}
-
-    };
-
-    ready = true;
-
-    status("Conectado e sincronizado");
-
-    render();
-
-  }, error => {
-
-    status("Erro no Firestore: " + error.message);
-
-  });
-
-});
-
-signInAnonymously(auth).catch(error => {
-
-  status("Erro de autenticação: " + error.message);
-
-});
-
-render();
 
 </script>
 
